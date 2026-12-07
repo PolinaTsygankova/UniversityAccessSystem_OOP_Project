@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="../UniversityAccessSystem.Tests/UniversityAccessSystem.Tests.csproj" />
+  <Project Path="UniversityAccessSystem.csproj" />
+</Solution>
