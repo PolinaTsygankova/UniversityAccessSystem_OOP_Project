@@ -4,34 +4,24 @@ using System.Text;
 
 namespace UniversityAccessSystem
 {
-    public class Turnstile
+    public class Turnstile : AccessPoint
     {
         public int TurnstileId
         {
-            get => throw new NotImplementedException();
-            set => throw new NotImplementedException();
+            get => Id;
+            set => Id = value;
         }
 
-        public string Location
-        {
-            get => throw new NotImplementedException();
-            set => throw new NotImplementedException();
-        }
+        public override string PointType => "Турнікет";
 
-        public bool IsLocked
-        {
-            get => throw new NotImplementedException();
-            set => throw new NotImplementedException();
-        }
+        // Турнікет пропускає будь-яку активну картку (від Guest)
+        public override int RequiredLevel => 1;
 
         public Turnstile(int turnstileId, string location)
+            : base(turnstileId, location)
         {
-            throw new NotImplementedException();
         }
 
-        public void Unlock()
-        {
-            throw new NotImplementedException();
-        }
+        public override bool CanPass(AccessCard card) => HasEnoughLevel(card); //делегує перевірку картки захищеному методу
     }
 }
