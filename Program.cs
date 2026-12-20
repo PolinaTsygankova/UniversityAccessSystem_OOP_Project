@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 
 namespace UniversityAccessSystem
@@ -8,13 +7,15 @@ namespace UniversityAccessSystem
     internal class Program
     {
         private static UniversitySystem _system;
+        private static Action<string> _notifyConsole;
 
         static void Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
-            Console.InputEncoding = Encoding.UTF8;
+            //Console.InputEncoding = Encoding.UTF8;
 
             _system = new UniversitySystem("ХАІ");
+            SubscribeToEvents();
             SeedData();
 
             bool running = true;
@@ -32,6 +33,7 @@ namespace UniversityAccessSystem
                     case "7": ShowLog(); break;
                     case "8": DemoPolymorphism(); break;
                     case "9": DemoClone(); break;
+                    case "10": DemoDelegatesAndEvents(); break;
                     case "0": running = false; break;
                     default: Console.WriteLine("Невірний пункт меню."); break;
                 }
@@ -44,7 +46,33 @@ namespace UniversityAccessSystem
             Console.WriteLine("Роботу завершено.");
         }
 
-        // ---------- меню ----------
+        // ---------- підписка на події ----------
+        private static void SubscribeToEvents()
+        {
+            // Стандартний делегат Action<string> для виводу сповіщень
+            _notifyConsole = msg => Console.WriteLine($"[Сповіщення] {msg}");
+
+            // Підписка на подію на базі власного делегата AccessDecisionHandler
+            _system.AccessEvaluated += OnAccessEvaluated;
+
+            // Підписка на подію блокування картки (Action<AccessCard, Person?>)
+            _system.CardBlocked += OnCardBlocked;
+        }
+
+        private static void OnAccessEvaluated(string cardNumber, int? accessPointId, bool granted, string reason)
+        {
+            string target = accessPointId.HasValue ? $"точка №{accessPointId.Value}" : "загальна перевірка";
+            string status = granted ? "ДОЗВОЛЕНО" : "ВІДМОВЛЕНО";
+            _notifyConsole?.Invoke($"Картка {cardNumber} ({target}) -> {status} ({reason}).");
+        }
+
+        private static void OnCardBlocked(AccessCard card, Person? owner)
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine($"[ПОДІЯ] Картку {card.CardNumber} заблоковано! Власник: {owner?.FullName ?? "невідомий"}.");
+            Console.ResetColor();
+        }
+
         private static void PrintMenu()
         {
             Console.Clear();
@@ -58,10 +86,10 @@ namespace UniversityAccessSystem
             Console.WriteLine("7. Журнал подій");
             Console.WriteLine("8. Демонстрація поліморфізму");
             Console.WriteLine("9. Клонування картки (ICloneable)");
+            Console.WriteLine("10. Демонстрація делегатів і подій");
             Console.WriteLine("0. Вихід");
         }
 
-        // ---------- початкові дані ----------
         private static void SeedData()
         {
             _system.AddAccessPoint(new Turnstile(1, "Головний корпус"));
@@ -79,7 +107,6 @@ namespace UniversityAccessSystem
                 new AccessCard("CARD-104", CardType.Guest)));
         }
 
-        // ---------- пункти меню ----------
         private static void ShowAccessPoints()
         {
             Console.WriteLine("Точки доступу:");
@@ -129,11 +156,11 @@ namespace UniversityAccessSystem
 
         private static void ShowPersons()
         {
-            var sorted = new List<Person>(_system); // IEnumerable<Person>
-            sorted.Sort();                          // IComparable<Person>
+            var sorted = new List<Person>(_system); 
+            sorted.Sort();                          
             Console.WriteLine("Зареєстровані особи:");
             foreach (Person p in sorted)
-                Console.WriteLine("  " + p.GetInfo()); // віртуальний метод
+                Console.WriteLine("  " + p.GetInfo()); 
         }
 
         private static void CheckCard()
@@ -158,15 +185,9 @@ namespace UniversityAccessSystem
 
         private static void BlockCard()
         {
-            Person person = _system.FindByCard(ReadLine("Номер картки: "));
-            if (person == null)
-            {
-                Console.WriteLine("Картку не знайдено.");
-                return;
-            }
-            person.Card.BlockCard();
-            _system.LogEvent($"Заблоковано картку {person.Card.CardNumber} ({person.FullName})");
-            Console.WriteLine("Картку заблоковано.");
+            string number = ReadLine("Номер картки: ");
+            bool blocked = _system.BlockCard(number);
+            Console.WriteLine(blocked ? "Картку заблоковано." : "Картку не знайдено.");
         }
 
         private static void ShowLog()
@@ -179,18 +200,15 @@ namespace UniversityAccessSystem
 
         private static void DemoPolymorphism()
         {
-            // 1) Віртуальні/абстрактні методи: змінна базового типу AccessPoint
             Console.WriteLine("--- Абстрактний клас AccessPoint ---");
             var card = new AccessCard("DEMO-1", CardType.Student);
             foreach (AccessPoint p in _system.AccessPoints)
                 Console.WriteLine($"{p.PointType} №{p.Id}: студент {(p.CanPass(card) ? "проходить" : "не проходить")}");
 
-            // 2) Віртуальні методи Person
             Console.WriteLine("\n--- Віртуальний метод GetRole() ---");
             foreach (Person person in _system)
                 Console.WriteLine($"{person.FullName} -> {person.GetRole()}");
 
-            // 3) Змінні типу інтерфейс
             Console.WriteLine("\n--- Змінні типу інтерфейс ---");
             IAccessAuthorized auth = _system;
             ILoggable logger = _system;
@@ -211,6 +229,21 @@ namespace UniversityAccessSystem
             Console.WriteLine("Оригінал: " + person.Card);
             Console.WriteLine("Копія:    " + copy);
             Console.WriteLine("Це той самий об'єкт? " + ReferenceEquals(person.Card, copy));
+        }
+
+        private static void DemoDelegatesAndEvents()
+        {
+            Console.WriteLine("--- Делегат Predicate<Person>: активні картки ---");
+            Predicate<Person> activeCardPredicate = p => p.Card.IsActive;
+            List<Person> activePersons = _system.FindPersonsBy(activeCardPredicate);
+            foreach (Person person in activePersons)
+                Console.WriteLine("  " + person.GetInfo());
+
+            Console.WriteLine("\n--- Делегат Func<AccessCard, AccessPoint, bool>: додаткове правило ---");
+            _system.CustomAccessCheck = (card, point) => card.Type != CardType.Guest || point is Turnstile;
+            _system.AuthorizeAt(1, "CARD-104"); // гість на турнікеті -> дозволено
+            _system.AuthorizeAt(3, "CARD-104"); // гість на дверях аудиторії -> відмовлено
+            _system.CustomAccessCheck = null;
         }
 
         private static string ReadLine(string prompt)
